@@ -1,0 +1,209 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<title>QR 體素樹</title>
+<meta name="claude:search" content="一個 3D 體素風格的櫻花樹網頁。樹葉的位置從正上方俯視時剛好排成 QR Code，切換後樹葉會壓平成溫潤多色像素地板。可換季節、天氣、葉色，也能裝飾聖誕樹。類似 voxel tree QR code 視錯覺作品。">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<style>
+:root{--ink:#3b3228;--panel:rgba(255,252,246,.92);--line:#d9ccb8;--acc:#c25a24;--bg:#f3ece0;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--ink:#efe6d8;--panel:rgba(40,34,28,.92);--line:#5a4d3e}}
+:root[data-theme="dark"]{--ink:#efe6d8;--panel:rgba(40,34,28,.92);--line:#5a4d3e}
+html,body{height:100%;margin:0;overflow:hidden;font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif;color:var(--ink);background:var(--bg)}
+#stage{position:fixed;top:0;left:0;right:0;background-color:var(--bg);transition:background-color .8s;touch-action:none}
+#stage::before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 38%,rgba(255,255,255,.55),transparent 62%);pointer-events:none}
+canvas{display:block;position:relative}
+#bar{position:fixed;left:0;right:0;bottom:0;padding:8px 10px calc(8px + env(safe-area-inset-bottom,0px));background:var(--panel);border-top:1px solid var(--line);display:flex;flex-wrap:wrap;gap:8px 14px;justify-content:center;align-items:center;backdrop-filter:blur(8px)}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button,#bar>button,#deco button{font:inherit;font-size:13px;color:inherit;background:transparent;border:0;padding:7px 11px;cursor:pointer}
+.seg button+button{border-left:1px solid var(--line)}
+.seg button.on,#deco button.on{background:var(--acc);color:#fff}
+#bar input[type=text]{font:inherit;font-size:13px;width:190px;max-width:42vw;padding:7px 10px;border:1px solid var(--line);border-radius:10px;background:transparent;color:inherit}
+#bar>button{border:1px solid var(--line);border-radius:10px}
+#lc{width:34px;height:30px;border:1px solid var(--line);border-radius:8px;padding:0;background:none}
+label{font-size:12px;opacity:.7;display:flex;align-items:center;gap:6px}
+#deco{position:fixed;left:8px;top:50%;transform:translateY(-50%);width:58px;background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:6px 4px;display:flex;flex-direction:column;gap:2px;z-index:5;font-size:11px;text-align:center;max-height:calc(100vh - 190px);overflow-y:auto}
+#deco b{font-size:11px;opacity:.65;font-weight:500;padding:2px 0}
+#deco button{border-radius:8px;padding:6px 2px;font-size:12px;line-height:1.2}
+#deco i{display:block;width:14px;height:14px;border-radius:50%;margin:0 auto 2px}
+#hint{position:fixed;top:calc(10px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);font-size:12px;padding:5px 12px;border-radius:99px;background:var(--panel);border:1px solid var(--line);z-index:5;pointer-events:none;white-space:nowrap}
+@media (max-width:640px){#deco{top:calc(44px + env(safe-area-inset-top,0px));transform:none;left:8px;right:8px;width:auto;flex-direction:row;flex-wrap:wrap;justify-content:center}#deco b{display:none}#deco button{padding:4px 7px}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<div id="hint">點一下畫面：樹 ⇄ QR　拖曳可旋轉</div>
+<div id="deco">
+<b>聖誕裝飾</b>
+<button data-k="red"><i style="background:#d62839"></i>紅球</button>
+<button data-k="gold"><i style="background:#f2b632"></i>金球</button>
+<button data-k="blue"><i style="background:#2f6fd1"></i>藍球</button>
+<button data-k="silver"><i style="background:#cfd6de"></i>銀球</button>
+<button data-k="star"><i style="background:#ffd23f;border-radius:2px;transform:rotate(45deg)"></i>星星</button>
+<button data-k="light"><i style="background:#fff1a8;box-shadow:0 0 6px #ffd23f"></i>燈串</button>
+<button data-k="cane"><i style="background:repeating-linear-gradient(45deg,#c8102e 0 3px,#fff 3px 6px);border-radius:2px"></i>糖果杖</button>
+<button data-k="bell"><i style="background:#e2b13c;border-radius:50% 50% 2px 2px"></i>鈴鐺</button>
+<button data-k="gift"><i style="background:#2aa56a;border-radius:2px"></i>禮物</button>
+<button id="clr">清除</button>
+</div>
+<div id="bar">
+<input type="text" id="url" value="https://claude.ai" aria-label="網址">
+<button id="gen">生成</button>
+<div class="seg" data-g="mode"><button data-v="tree" class="on">🌳 樹</button><button data-v="qr">▦ QR</button></div>
+<div class="seg" data-g="season"><button data-v="spring" class="on">春</button><button data-v="summer">夏</button><button data-v="autumn">秋</button><button data-v="winter">冬</button><button data-v="xmas">🎄聖誕樹</button></div>
+<div class="seg" data-g="weather"><button data-v="clear" class="on">晴</button><button data-v="rain">雨</button><button data-v="snow">雪</button><button data-v="wind">風</button></div>
+<label>葉色 <input type="color" id="lc" value="#f4a9c4"></label>
+</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcode-generator/1.4.4/qrcode.min.js"></script>
+<script>
+const $=s=>document.querySelector(s),stage=$('#stage'),bar=$('#bar');
+const SEASON={spring:{p:['#f4a9c4','#f7c1d6','#ea86ac','#fbd5e3'],bg:'#f3ece0',lt:'#f8eeec'},summer:{p:['#4f9d4a','#6bb55a','#3f8a43','#86c566'],bg:'#e9f0dc',lt:'#eff3e3'},autumn:{p:['#d9772b','#c4491f','#e5a02f','#a8431b'],bg:'#f1e2c8',lt:'#f6ecd8'},winter:{p:['#e3edf8','#c9dcf0','#f1f6fb','#b7cde6'],bg:'#e6ebf2',lt:'#ecf1f8'},xmas:{p:['#1f6b3a','#2a7d46','#175a31','#34904f'],bg:'#e9efe6',lt:'#f3f1e8'}};
+
+let season='spring',weather='clear',custom=null,mode='tree',sel=null,shape='round';
+const sm=x=>x*x*(3-2*x),cl=(x,a,b)=>Math.min(b,Math.max(a,x));
+const renderer=new THREE.WebGLRenderer({antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(devicePixelRatio,2));renderer.shadowMap.enabled=true;stage.appendChild(renderer.domElement);
+const scene=new THREE.Scene(),cam=new THREE.OrthographicCamera(-10,10,10,-10,.1,400);
+scene.add(new THREE.HemisphereLight(0xffffff,0xd8c9b0,.62));
+const sun=new THREE.DirectionalLight(0xfff2dd,.45);sun.position.set(14,26,10);sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);scene.add(sun);
+const deco=new THREE.Group();scene.add(deco);
+const D=new THREE.Object3D(),col=new THREE.Color();
+let N=25,world,leafMesh,trunkMesh,grassMesh,leaves=[],tb=[],grass=[],cd=true,fl,slab,cells=[];
+// weather particles
+const WN=700,wpos=new Float32Array(WN*3),wg=new THREE.BufferGeometry();
+wg.setAttribute('position',new THREE.BufferAttribute(wpos,3));
+const wm=new THREE.PointsMaterial({size:3,sizeAttenuation:false,transparent:true,depthWrite:false}),wp=new THREE.Points(wg,wm);wp.frustumCulled=false;scene.add(wp);
+function spread(){const R=N*.8;for(let i=0;i<WN;i++){wpos[i*3]=(Math.random()-.5)*2*R;wpos[i*3+1]=Math.random()*24;wpos[i*3+2]=(Math.random()-.5)*2*R}}
+function palette(){if(custom){const c=new THREE.Color(custom);return [0,.06,-.06,.1].map(d=>c.clone().offsetHSL(0,0,d))}return SEASON[season].p.map(h=>new THREE.Color(h))}
+function recells(p){const hs={};p[0].getHSL(hs);const lt=custom?new THREE.Color().setHSL(hs.h,.3,.94):new THREE.Color(SEASON[season].lt);
+ const qp=p.map(c=>{const o={};c.getHSL(o);return new THREE.Color().setHSL(o.h,Math.min(1,Math.max(.45,o.s)),.27)});
+ cells.forEach(o=>{if(o.dk)o.col.copy(qp[Math.floor(o.t*4)]).offsetHSL(0,0,o.j+Math.floor(o.t*4)*.025);else o.col.copy(lt).offsetHSL(0,0,o.j*.6)});
+ cells.forEach(o=>fl.setColorAt(o.i,o.col));fl.instanceColor.needsUpdate=true;slab.material.color.copy(lt)}
+function recolor(){const p=palette();recells(p);leaves.forEach(l=>{l.tc=p[l.pi].clone().offsetHSL(0,0,l.j)});cd=true;wm.color.set(weather==='rain'?'#5f93c8':weather==='snow'?'#ffffff':'#'+p[0].getHexString());wm.size=weather==='rain'?2.2:4;
+ document.documentElement.style.setProperty('--bg',weather==='rain'?'#cfd8e0':weather==='snow'?'#dde5ee':SEASON[season].bg)}
+function build(url){
+ if(world){scene.remove(world);world.traverse(o=>o.geometry&&o.geometry.dispose())}
+ deco.clear();
+ const qr=qrcode(0,'M');qr.addData(url||'https://claude.ai');qr.make();N=qr.getModuleCount();
+ const h=(N-1)/2,S=Math.min(1.3,N/25);world=new THREE.Group();scene.add(world);
+ const lam=new THREE.MeshLambertMaterial({color:0xffffff});
+ slab=new THREE.Mesh(new THREE.BoxGeometry(N+4,.3,N+4),new THREE.MeshLambertMaterial({color:'#efe6d6'}));slab.position.y=-.08;slab.receiveShadow=true;world.add(slab);
+ fl=new THREE.InstancedMesh(new THREE.BoxGeometry(1,.3,1),lam,N*N);fl.receiveShadow=true;cells=[];
+ const cc=[];let k=0;
+ for(let r=0;r<N;r++){cc[r]=[];for(let c=0;c<N;c++){
+  const dk=qr.isDark(r,c);
+  cells.push({i:k,dk,t:cl((c+r)/(2*N)+(Math.random()-.5)*.55,0,.999),j:(Math.random()-.5)*.05,col:new THREE.Color()});
+  cc[r][c]=cells[k].col;D.position.set(c-h,0,r-h);D.scale.set(1,1,1);D.updateMatrix();fl.setMatrixAt(k,D.matrix);fl.setColorAt(k++,cc[r][c]);}}
+ world.add(fl);
+ // trunk cell: dark module nearest centre
+ let tr=0,tcn=0,bd=1e9;for(let r=0;r<N;r++)for(let c=0;c<N;c++)if(qr.isDark(r,c)){const d=(r-h)**2+(c-h)**2;if(d<bd){bd=d;tr=r;tcn=c}}
+ leaves=[];const top={},cone=shape==='cone',R=N*(cone?.5:.47);
+ for(let r=0;r<N;r++)for(let c=0;c<N;c++){if(!qr.isDark(r,c))continue;
+  const d=Math.hypot(r-h,c-h)/R;if(d>1)continue;
+  const istr=r===tr&&c===tcn,hh=(cone?3+13.5*(1-Math.ceil(d*6)/6)+(Math.random()-.5)*.7:4+9.5*Math.sqrt(1-d*d)+(Math.random()-.5)*1.6)*S,yb=Math.round(hh);
+  const nl=istr?3:cone?2+(Math.random()<.4?1:0):d<.55?2+Math.floor(Math.random()*3):1+Math.floor(Math.random()*2);
+  for(let q=0;q<nl&&yb-q>=3;q++){const y=yb-q+.65;
+   leaves.push({x:c-h,y,z:r-h,pi:Math.floor(Math.random()*4),j:(Math.random()-.5)*.1,ph:Math.random()*6.28,d:cl(1-y/16,0,1),qc:cc[r][c],r,c});
+   top[r+','+c]=Math.max(top[r+','+c]||0,y)}}
+ // trunk and branches (only where a leaf covers the column, so the top view stays a clean QR)
+ tb=[];const tx=tcn-h,tz=tr-h,tt=top[tr+','+tcn]-1.6;
+ for(let y=.65;y<=tt;y++)tb.push({x:tx,y,z:tz});
+ const cand=leaves.filter(l=>l.y>5&&l.y<12*S+1&&Math.hypot(l.x-tx,l.z-tz)>2);
+ for(let b=0;b<(cone?0:16)&&cand.length;b++){const l=cand.splice(Math.floor(Math.random()*cand.length),1)[0],ys=cl(l.y-3,3,tt),st=Math.ceil(Math.max(Math.abs(l.x-tx),Math.abs(l.z-tz),2));
+  for(let s=1;s<st;s++){const f=s/st,x=Math.round(tx+(l.x-tx)*f),z=Math.round(tz+(l.z-tz)*f),y=ys+(l.y-ys)*f,cc2=Math.round(x+h),rr=Math.round(z+h);
+   if(top[rr+','+cc2]&&top[rr+','+cc2]>y+.9&&qr.isDark(rr,cc2))tb.push({x:cc2-h,y:Math.round(y-.65)+.65,z:rr-h})}}
+ leafMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),lam,leaves.length);leafMesh.castShadow=true;
+ leaves.forEach((l,i)=>leafMesh.setColorAt(i,col.set('#fff')));world.add(leafMesh);
+ trunkMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(1,1,1),new THREE.MeshLambertMaterial({color:'#6b4a32'}),tb.length);trunkMesh.castShadow=true;world.add(trunkMesh);
+ grass=[];for(let i=0;i<70;i++){const a=Math.random()*4,s=Math.floor(a),t=(Math.random()-.5)*(N+2.5),o=N/2+.4+Math.random()*1.3,cn=Math.random()<.7?(Math.random()<.5?-1:1)*(N/2-Math.random()*4):t;
+  const x=s%2?(s===1?o:-o):cn,z=s%2?cn:(s===0?o:-o);grass.push({x,z,h:.4+Math.random()*.7})}
+ grassMesh=new THREE.InstancedMesh(new THREE.BoxGeometry(.14,1,.14),new THREE.MeshLambertMaterial({color:'#6f9a3c'}),70);world.add(grassMesh);
+ const sc=sun.shadow.camera;sc.left=sc.bottom=-N*.85;sc.right=sc.top=N*.85;sc.far=150;sc.updateProjectionMatrix();
+ if(cone){const st=makeOrn('star');st.position.set(tx,top[tr+','+tcn]+1.1,tz);deco.add(st)}
+ spread();recolor();resize();
+}
+function resize(){stage.style.bottom=bar.offsetHeight+'px';const w=stage.clientWidth,h=stage.clientHeight;renderer.setSize(w,h);const a=w/h,vh=Math.max(N*1.34,N*1.34/a);
+ cam.left=-vh*a/2;cam.right=vh*a/2;cam.top=vh/2;cam.bottom=-vh/2;cam.updateProjectionMatrix()}
+addEventListener('resize',resize);new ResizeObserver(resize).observe(bar);
+// ornaments
+const M=(c,o)=>new THREE.MeshPhongMaterial(Object.assign({color:c,shininess:100},o||{}));
+const X=(g,m,y)=>{const x=new THREE.Mesh(g,m);if(y)x.position.y=y;return x};
+let caneT;function caneTex(){if(caneT)return caneT;const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');x.fillStyle='#f6f2ea';x.fillRect(0,0,64,64);x.fillStyle='#c8102e';for(let i=-64;i<128;i+=32){x.beginPath();x.moveTo(i,0);x.lineTo(i+16,0);x.lineTo(i+80,64);x.lineTo(i+64,64);x.fill()}caneT=new THREE.CanvasTexture(c);caneT.wrapS=caneT.wrapT=THREE.RepeatWrapping;caneT.repeat.set(4,1);return caneT}
+function makeOrn(k,n){const g=new THREE.Group(),G='#d9b44a';g.userData.off=.3;
+ if(['red','gold','blue','silver'].includes(k)){const c={red:'#c8102e',gold:'#e8b030',blue:'#2457c5',silver:'#cfd6de'}[k];
+  const band=X(new THREE.TorusGeometry(.405,.035,6,28),M(k==='gold'?'#fff2c0':'#f4e3a1'));band.rotation.x=Math.PI/2;
+  g.add(X(new THREE.SphereGeometry(.42,24,18),M(c,{shininess:220,specular:0xffffff})),band,X(new THREE.CylinderGeometry(.12,.15,.16,12),M(G),.47),X(new THREE.TorusGeometry(.09,.025,6,12),M(G),.63));g.userData.off=.45}
+ else if(k==='star'){const s=new THREE.Shape();for(let i=0;i<10;i++){const a=Math.PI/2+i*Math.PI/5,r=i%2?.34:.8;s[i?'lineTo':'moveTo'](Math.cos(a)*r,Math.sin(a)*r)}
+  const eg=new THREE.ExtrudeGeometry(s,{depth:.2,bevelEnabled:true,bevelThickness:.06,bevelSize:.05,bevelSegments:2});eg.translate(0,0,-.1);
+  g.add(X(eg,M('#ffd23f',{emissive:'#ffb000',emissiveIntensity:.5,shininess:150})));g.userData.swing=1;g.userData.off=.7}
+ else if(k==='light'){const tg=new THREE.Vector3().crossVectors(n,new THREE.Vector3(0,1,0));if(tg.lengthSq()<.05)tg.set(1,0,0);tg.normalize();
+  const P=[];for(let i=0;i<=8;i++){const u=i/8-.5;P.push(tg.clone().multiplyScalar(u*5.5).addScaledVector(n,.2).add(new THREE.Vector3(0,-1.1*(1-4*u*u),0)))}
+  const cu=new THREE.CatmullRomCurve3(P),C=['#ff4d4d','#ffd23f','#5ec8ff','#7dff7d','#ff8fe0'];g.add(X(new THREE.TubeGeometry(cu,40,.03,5),M('#1b3a26')));
+  for(let i=0;i<=8;i++){const b=X(new THREE.SphereGeometry(.15,10,8),M(C[i%5],{emissive:C[i%5],emissiveIntensity:.8}));b.position.copy(cu.getPoint(i/8));b.position.y-=.12;b.userData.blink=i;g.add(b)}g.userData.off=.05}
+ else if(k==='cane'){const P=[];for(let i=0;i<=6;i++)P.push(new THREE.Vector3(0,-1+i/6,0));for(let i=1;i<=10;i++){const a=i/10*Math.PI;P.push(new THREE.Vector3(.3-.3*Math.cos(a),.3*Math.sin(a),0))}
+  g.add(X(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(P),64,.08,10),M('#ffffff',{map:caneTex(),shininess:120})));g.rotation.y=Math.random()*6.28;g.userData.off=.15}
+ else if(k==='bell'){const pr=[[.01,0],[.46,0],[.43,.1],[.35,.3],[.27,.5],[.18,.65],[.08,.74],[.01,.76]].map(p=>new THREE.Vector2(p[0],p[1])),inn=new THREE.Group(),rim=X(new THREE.TorusGeometry(.45,.03,6,24),M('#f4cf6a'),.01);rim.rotation.x=Math.PI/2;
+  inn.add(X(new THREE.LatheGeometry(pr,24),M('#e2b13c',{shininess:160,side:THREE.DoubleSide})),X(new THREE.SphereGeometry(.1,10,8),M('#b8862b'),.02),X(new THREE.TorusGeometry(.08,.025,6,12),M(G),.82),rim);inn.position.y=-.8;g.add(inn);g.rotation.y=Math.random()*6.28;g.userData.off=.15}
+ else{const c=['#c8102e','#1f7a4d','#2457c5','#7b3fa0','#e8b030'][Math.floor(Math.random()*5)],rb=c==='#e8b030'?'#c8102e':'#f4e3a1';
+  g.add(X(new THREE.BoxGeometry(.8,.62,.8),M(c,{shininess:40}),.31),X(new THREE.BoxGeometry(.84,.64,.15),M(rb,{shininess:60}),.31),X(new THREE.BoxGeometry(.15,.64,.84),M(rb,{shininess:60}),.31));
+  for(const s of[-1,1]){const lp=X(new THREE.SphereGeometry(.17,10,8),M(rb),.7);lp.scale.set(1,.55,.6);lp.position.x=s*.15;lp.rotation.z=-s*.5;g.add(lp)}
+  g.add(X(new THREE.SphereGeometry(.07,8,6),M(rb),.68));g.rotation.y=Math.random()*6.28}
+ return g}
+const ray=new THREE.Raycaster(),mv=new THREE.Vector2();
+function place(ev){const b=renderer.domElement.getBoundingClientRect();mv.set((ev.clientX-b.left)/b.width*2-1,-((ev.clientY-b.top)/b.height)*2+1);ray.setFromCamera(mv,cam);
+ const hit=ray.intersectObjects([leafMesh,trunkMesh])[0];if(!hit)return;const n=hit.face?hit.face.normal:new THREE.Vector3(0,1,0);
+ const m=makeOrn(sel,n);
+ if(sel==='gift')m.position.set(hit.point.x*1.15,.15,hit.point.z*1.15);else m.position.copy(hit.point).addScaledVector(n,m.userData.off);deco.add(m)}
+// input
+let down=null,az=.6,elT=.58,lastI=0;
+const cv=renderer.domElement;
+cv.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,m:false};cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',e=>{if(!down)return;const dx=e.clientX-down.x,dy=e.clientY-down.y;
+ if(Math.hypot(dx,dy)>5)down.m=true;
+ if(down.m&&mode==='tree'){az-=(e.movementX||0)*.008;elT=cl(elT+(e.movementY||0)*.006,.25,1.57);lastI=performance.now()}});
+cv.addEventListener('pointerup',e=>{const was=down;down=null;if(!was||was.m)return;
+ if(sel&&mode==='tree'&&q<.05)place(e);else setMode(mode==='tree'?'qr':'tree')});
+function seg(g,v){document.querySelectorAll(`.seg[data-g=${g}] button`).forEach(b=>b.classList.toggle('on',b.dataset.v===v))}
+function setMode(m){mode=m;tgt=m==='qr'?1:0;seg('mode',m);lastI=performance.now()}
+document.querySelectorAll('.seg').forEach(s=>s.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const g=s.dataset.g,v=b.dataset.v;
+ if(g==='mode')setMode(v);
+ if(g==='season'){const ns=v==='xmas'?'cone':'round';season=v;custom=null;$('#lc').value='#'+new THREE.Color(SEASON[v].p[0]).getHexString();seg('season',v);if(v==='winter'||v==='xmas'){weather='snow';seg('weather','snow')}if(ns!==shape){shape=ns;build($('#url').value.trim())}else recolor()}
+ if(g==='weather'){weather=v;seg('weather',v);recolor()}}));
+$('#lc').addEventListener('input',e=>{custom=e.target.value;recolor()});
+document.querySelectorAll('#deco [data-k]').forEach(b=>b.addEventListener('click',()=>{sel=sel===b.dataset.k?null:b.dataset.k;document.querySelectorAll('#deco [data-k]').forEach(x=>x.classList.toggle('on',x.dataset.k===sel))}));
+$('#clr').addEventListener('click',()=>deco.clear());
+$('#gen').addEventListener('click',()=>build($('#url').value.trim()));
+$('#url').addEventListener('keydown',e=>{if(e.key==='Enter')build($('#url').value.trim())});
+// loop
+let q=0,tgt=0,prev=performance.now();
+function frame(now){requestAnimationFrame(frame);
+ const dt=Math.min((now-prev)/1000,.05);prev=now;const t=now/1000,pq=q;
+ if(q!==tgt)q=cl(q+Math.sign(tgt-q)*dt*.8,Math.min(q,tgt),Math.max(q,tgt));
+ if(tgt===0&&q===0&&!down&&now-lastI>2500)az+=dt*.14;
+ const E=sm(q),A=az+(Math.round(az/6.2832)*6.2832-az)*E,L=elT+(1.57-elT)*E,ty=5*(1-E);
+ cam.position.set(Math.sin(A)*Math.cos(L)*90,ty+Math.sin(L)*90,Math.cos(A)*Math.cos(L)*90);cam.lookAt(0,ty,0);
+ const wind=weather==='wind'?1:0,upd=q!==pq||cd;
+ for(let i=0;i<leaves.length;i++){const l=leaves[i],ei=sm(cl(q*1.5-l.d*.5,0,1)),sw=(1-ei)*Math.sin(t*(wind?2.2:1)+l.ph)*(wind?.2:.04);
+  D.position.set(l.x+sw,l.y+(.17-l.y)*ei,l.z);D.scale.set(1+.03*ei,1-.95*ei,1+.03*ei);D.updateMatrix();leafMesh.setMatrixAt(i,D.matrix);
+  if(upd){col.copy(l.tc).lerp(l.qc,ei);leafMesh.setColorAt(i,col)}}
+ leafMesh.instanceMatrix.needsUpdate=true;if(upd){leafMesh.instanceColor.needsUpdate=true;cd=false}
+ for(let i=0;i<tb.length;i++){const b=tb[i];D.position.set(b.x,b.y*(1-E)+.15*E,b.z);D.scale.set(1,Math.max(.001,1-E),1);D.updateMatrix();trunkMesh.setMatrixAt(i,D.matrix)}
+ trunkMesh.instanceMatrix.needsUpdate=true;
+ for(let i=0;i<grass.length;i++){const g=grass[i];D.position.set(g.x,g.h*(1-E)/2,g.z);D.scale.set(1,Math.max(.001,g.h*(1-E)),1);D.updateMatrix();grassMesh.setMatrixAt(i,D.matrix)}
+ grassMesh.instanceMatrix.needsUpdate=true;
+ deco.visible=E<.98;deco.scale.setScalar(Math.max(.001,1-E));
+ deco.traverse(m=>{const u=m.userData;if(u.blink!==undefined)m.material.emissiveIntensity=.3+.7*(.5+.5*Math.sin(t*3+u.blink*1.9));if(u.swing)m.rotation.y=Math.sin(t*1.2)*.9})
+ // weather
+ wp.visible=weather!=='clear'&&E<.95;wm.opacity=1-E;
+ if(wp.visible){const R=N*.8,v=weather==='rain'?24:weather==='snow'?2.4:1.4;
+  for(let i=0;i<WN;i++){const j=i*3;wpos[j+1]-=v*dt;
+   if(weather==='snow')wpos[j]+=Math.sin(t+i)*.4*dt;
+   if(weather==='wind'){wpos[j]+=9*dt;wpos[j+2]+=Math.sin(t*2+i)*dt}
+   if(wpos[j+1]<0)wpos[j+1]=24;if(wpos[j]>R)wpos[j]=-R}
+  wg.attributes.position.needsUpdate=true}
+ renderer.render(scene,cam)}
+build($('#url').value);requestAnimationFrame(frame);
+</script>
+</body>
+</html>
