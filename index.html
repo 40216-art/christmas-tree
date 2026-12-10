@@ -47,7 +47,7 @@ label{font-size:12px;opacity:.7;display:flex;align-items:center;gap:6px}
 <button id="clr">清除</button>
 </div>
 <div id="bar">
-<input type="text" id="url" value="https://claude.ai" aria-label="網址">
+<input type="text" id="url" value="https://www.instagram.com/nukae.update/" aria-label="網址">
 <button id="gen">生成</button>
 <div class="seg" data-g="mode"><button data-v="tree" class="on">🌳 樹</button><button data-v="qr">▦ QR</button></div>
 <div class="seg" data-g="season"><button data-v="spring" class="on">春</button><button data-v="summer">夏</button><button data-v="autumn">秋</button><button data-v="winter">冬</button><button data-v="xmas">🎄聖誕樹</button></div>
@@ -85,7 +85,7 @@ function recolor(){const p=palette();recells(p);leaves.forEach(l=>{l.tc=p[l.pi].
 function build(url){
  if(world){scene.remove(world);world.traverse(o=>o.geometry&&o.geometry.dispose())}
  deco.clear();
- const qr=qrcode(0,'M');qr.addData(url||'https://claude.ai');qr.make();N=qr.getModuleCount();
+ const qr=qrcode(0,'M');qr.addData(url||'https://www.instagram.com/nukae.update/');qr.make();N=qr.getModuleCount();
  const h=(N-1)/2,S=Math.min(1.3,N/25);world=new THREE.Group();scene.add(world);
  const lam=new THREE.MeshLambertMaterial({color:0xffffff});
  slab=new THREE.Mesh(new THREE.BoxGeometry(N+4,.3,N+4),new THREE.MeshLambertMaterial({color:'#efe6d6'}));slab.position.y=-.08;slab.receiveShadow=true;world.add(slab);
